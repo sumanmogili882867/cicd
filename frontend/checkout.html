@@ -1,0 +1,42 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Checkout</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="auth-container">
+
+    <h1>Checkout</h1>
+
+    <form id="checkout-form">
+
+        <label>Delivery Address</label>
+
+        <textarea
+            name="address"
+            required
+        ></textarea>
+
+        <label>Payment Method</label>
+
+        <select name="paymentMethod">
+            <option value="COD">Cash on Delivery</option>
+            <option value="ONLINE">Online Payment</option>
+        </select>
+
+        <button type="submit">Place Order</button>
+
+    </form>
+
+    <p id="form-message"></p>
+
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/checkout.js"></script>
+
+</body>
+</html>
