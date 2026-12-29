@@ -13,9 +13,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download source code from GitHub
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
+      # 2. Configure Java 17 and Maven
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -23,27 +25,95 @@ jobs:
           java-version: '17'
           cache: maven
 
+      # 3. Build Spring Boot application
       - name: Build Backend
         working-directory: backend
-        run: mvn clean package -DskipTests
+        run: mvn -B clean package -DskipTests
 
+      # 4. Configure SSH connection
       - name: Configure SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2-key.pem
-          chmod 600 ~/.ssh/ec2-key.pem
-          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
 
+          printf '%s\n' "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2-key.pem
+
+          chmod 600 ~/.ssh/ec2-key.pem
+
+      # 5. Copy JAR file to EC2
       - name: Copy JAR to EC2
         run: |
+          JAR_FILE=$(find backend/target -maxdepth 1 -type f -name '*.jar' | head -n 1)
+
+          if [ -z "$JAR_FILE" ]; then
+            echo "ERROR: Backend JAR file not found"
+            exit 1
+          fi
+
+          echo "Deploying: $JAR_FILE"
+
           scp -i ~/.ssh/ec2-key.pem \
-            backend/target/*.jar \
+            -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=15 \
+            "$JAR_FILE" \
             ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/home/ec2-user/myapp/backend/myapp.jar
 
-      - name: Start Backend Application
+      # 6. Create service and start backend on EC2
+      - name: Deploy and Start Backend
         run: |
           ssh -i ~/.ssh/ec2-key.pem \
+            -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=15 \
             ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+
+            set -e
+
+            echo "Checking Java installation..."
+
+            JAVA_PATH=$(command -v java)
+
+            if [ -z "$JAVA_PATH" ]; then
+              echo "ERROR: Java is not installed on EC2"
+              exit 1
+            fi
+
+            echo "Java path: $JAVA_PATH"
+
+            echo "Creating systemd service..."
+
+            sudo tee /etc/systemd/system/myapp-backend.service > /dev/null <<SERVICE
+          [Unit]
+          Description=MyApp Spring Boot Backend
+          After=network.target
+
+          [Service]
+          User=ec2-user
+          WorkingDirectory=/home/ec2-user/myapp/backend
+          ExecStart=$JAVA_PATH -jar /home/ec2-user/myapp/backend/myapp.jar
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+          SERVICE
+
+            echo "Reloading systemd..."
+
+            sudo systemctl daemon-reload
+
+            echo "Enabling backend service..."
+
+            sudo systemctl enable myapp-backend
+
+            echo "Restarting backend application..."
+
             sudo systemctl restart myapp-backend
+
+            sleep 10
+
+            echo "Checking backend service..."
+
             sudo systemctl status myapp-backend --no-pager
+
+            echo "Backend deployment completed"
+
           EOF
