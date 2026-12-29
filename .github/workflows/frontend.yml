@@ -1,0 +1,61 @@
+
+name: Frontend CI CD Pipeline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-deploy:
+    name: Frontend Build and Deploy
+    runs-on: self-hosted
+
+    steps:
+
+      # 1. Checkout source code
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # 2. Check runner environment
+      - name: Check Runner Environment
+        run: |
+          echo "Frontend deployment started"
+          whoami
+          hostname
+          pwd
+
+      # 3. Validate frontend files
+      - name: Validate Frontend Files
+        run: |
+          test -f frontend/index.html
+          test -f frontend/css/style.css
+          test -d frontend/js
+          echo "Frontend files validation successful"
+
+      # 4. Deploy frontend files
+      - name: Deploy Frontend
+        run: |
+          sudo mkdir -p /usr/share/nginx/html
+
+          sudo rsync -av --delete \
+            frontend/ \
+            /usr/share/nginx/html/
+
+      # 5. Validate Nginx configuration
+      - name: Test Nginx Configuration
+        run: |
+          sudo nginx -t
+
+      # 6. Restart Nginx
+      - name: Restart Nginx
+        run: |
+          sudo systemctl enable nginx
+          sudo systemctl restart nginx
+
+      # 7. Verify Nginx service
+      - name: Verify Nginx
+        run: |
+          sudo systemctl status nginx --no-pager
+          curl -I http://localhost
